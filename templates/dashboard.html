@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NAVIX – MIO UNIAJC · Dashboard de Movilidad</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #070b14;
+  --surface: rgba(255,255,255,0.04);
+  --surface2: rgba(255,255,255,0.07);
+  --border: rgba(255,255,255,0.09);
+  --border2: rgba(255,255,255,0.14);
+  --accent: #3b82f6;
+  --accent2: #8b5cf6;
+  --accent3: #10b981;
+  --orange: #f97316;
+  --yellow: #eab308;
+  --red: #ef4444;
+  --text: #f0f4f8;
+  --muted: rgba(240,244,248,0.45);
+  --muted2: rgba(240,244,248,0.22);
+  --mono: 'JetBrains Mono', monospace;
+  --sans: 'Space Grotesk', sans-serif;
+  --radius: 16px;
+  --radius-sm: 10px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── Background Grid ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(59,130,246,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(59,130,246,0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none; z-index: 0;
+}
+
+/* ── Topbar ── */
+.topbar {
+  position: sticky; top: 0; z-index: 200;
+  background: rgba(7,11,20,0.85);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  padding: 0 28px;
+  height: 62px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.topbar-left { display: flex; align-items: center; gap: 14px; }
+.logo {
+  width: 36px; height: 36px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px;
+  box-shadow: 0 0 20px rgba(59,130,246,0.35);
+  flex-shrink: 0;
+}
+.topbar-title { font-size: 14px; font-weight: 700; letter-spacing: 0.01em; }
+.topbar-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+.topbar-right { display: flex; align-items: center; gap: 10px; }
+.chip {
+  font-family: var(--mono);
+  font-size: 10px; color: var(--muted);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  padding: 4px 10px; border-radius: 6px;
+}
+.chip.green { color: #34d399; border-color: rgba(52,211,153,0.3); background: rgba(52,211,153,0.07); }
+
+/* ── Layout ── */
+.wrapper { position: relative; z-index: 1; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; }
+
+/* ── Stat Cards ── */
+.stat-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; }
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  position: relative; overflow: hidden;
+  transition: border-color .2s, transform .2s;
+}
+.stat-card:hover { border-color: var(--border2); transform: translateY(-2px); }
+.stat-card::after {
+  content: '';
+  position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  opacity: 0; transition: opacity .2s;
+}
+.stat-card:hover::after { opacity: 1; }
+.stat-label { font-size: 10px; font-weight: 600; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 10px; }
+.stat-val { font-family: var(--mono); font-size: 30px; font-weight: 600; line-height: 1; color: var(--text); }
+.stat-sub { font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+/* ── Panel ── */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.panel-head {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px;
+}
+.panel-title { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.panel-title span { color: var(--text); }
+.panel-body { padding: 20px; }
+
+/* ── Map ── */
+.map-wrap { height: 480px; }
+#map { height: 100%; }
+.layer-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.layer-btn {
+  font-size: 10px; font-weight: 700; padding: 4px 10px;
+  border-radius: 6px; border: 1px solid var(--border);
+  background: transparent; color: var(--muted);
+  cursor: pointer; transition: all .2s; letter-spacing: .04em;
+  font-family: var(--sans);
+}
+.layer-btn.on { border-color: rgba(59,130,246,.5); color: #93c5fd; background: rgba(59,130,246,.1); }
+.map-legend {
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+  display: flex; gap: 16px; flex-wrap: wrap;
+}
+.leg-item { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); }
+.leg-dot { width: 8px; height: 8px; border-radius: 50%; }
+.leg-line { width: 18px; height: 3px; border-radius: 2px; }
+
+/* ── Calculadora ── */
+.calc-section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.calc-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.calc-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.sede-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3);
+  color: #34d399; border-radius: 8px; padding: 6px 14px; font-size: 12px; font-weight: 600;
+  margin-top: 2px; width: fit-content;
+}
+.input-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; }
+.inp {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--border2);
+  color: var(--text); padding: 11px 14px;
+  border-radius: var(--radius-sm); font-size: 14px;
+  font-family: var(--sans); outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+.inp::placeholder { color: var(--muted2); }
+.inp:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,0.15); }
+.inp-addr { flex: 1; min-width: 220px; }
+.inp-hora { width: 110px; }
+.sel-dia {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--border2); color: var(--text);
+  padding: 11px 14px; border-radius: var(--radius-sm);
+  font-size: 14px; font-family: var(--sans); outline: none; width: 150px;
+  cursor: pointer;
+}
+.sel-dia option { background: #0f1623; }
+.btn-calc {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border: none; color: #fff; padding: 11px 26px;
+  border-radius: var(--radius-sm); font-size: 14px; font-weight: 700;
+  cursor: pointer; font-family: var(--sans); white-space: nowrap;
+  transition: opacity .2s, transform .2s;
+  letter-spacing: .02em;
+}
+.btn-calc:hover { opacity: 0.9; transform: translateY(-1px); }
+.btn-calc:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+/* ── Result Card ── */
+.result-card {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 20px; display: none;
+  animation: fadeUp .4s ease;
+}
+@keyframes fadeUp { from { opacity:0; transform: translateY(10px); } to { opacity:1; transform: translateY(0); } }
+
+.result-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+.result-station { font-size: 13px; font-weight: 700; color: #93c5fd; }
+.result-addr-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 3px; }
+
+.metrics-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 16px; }
+.metric-box {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  border-radius: 12px; padding: 14px; text-align: center;
+}
+.metric-box.highlight { border-color: rgba(59,130,246,0.4); background: rgba(59,130,246,0.07); }
+.metric-val { font-family: var(--mono); font-size: 24px; font-weight: 600; }
+.metric-val.blue { color: var(--accent); }
+.metric-val.green { color: var(--accent3); }
+.metric-val.orange { color: var(--orange); }
+.metric-label { font-size: 10px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: .07em; }
+
+.factors-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.ftag {
+  font-size: 10px; font-weight: 700; padding: 3px 10px;
+  border-radius: 6px; border: 1px solid var(--border); color: var(--muted);
+  letter-spacing: .05em; text-transform: uppercase;
+}
+.ftag.warn { border-color: rgba(234,179,8,.5); color: #fbbf24; background: rgba(234,179,8,.08); }
+.ftag.ok { border-color: rgba(16,185,129,.4); color: #34d399; background: rgba(16,185,129,.07); }
+
+.top3-wrap { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 14px; }
+.top3-item {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 12px;
+}
+.top3-rank { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-bottom: 4px; }
+.top3-name { font-size: 11px; font-weight: 600; margin-bottom: 3px; }
+.top3-dist { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-dl {
+  font-size: 11px; font-weight: 700; padding: 6px 14px;
+  border-radius: 8px; border: 1px solid rgba(59,130,246,.4);
+  color: #93c5fd; background: rgba(59,130,246,.08);
+  cursor: pointer; font-family: var(--sans); transition: background .2s;
+  letter-spacing: .03em;
+}
+.btn-dl:hover { background: rgba(59,130,246,.15); }
+.btn-dl.purple { border-color: rgba(139,92,246,.4); color: #c4b5fd; background: rgba(139,92,246,.08); }
+.btn-dl.purple:hover { background: rgba(139,92,246,.15); }
+
+/* ── Tabla ── */
+.table-wrap { overflow-x: auto; }
+.model-table { width: 100%; border-collapse: collapse; }
+.model-table th {
+  font-family: var(--mono); font-size: 10px; font-weight: 600;
+  color: var(--muted); letter-spacing: .08em; text-transform: uppercase;
+  padding: 10px 14px; text-align: left;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255,255,255,0.02);
+  white-space: nowrap;
+}
+.model-table td {
+  padding: 9px 14px; font-size: 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  vertical-align: middle;
+}
+.model-table tr:hover td { background: rgba(59,130,246,0.04); }
+.model-table tr:last-child td { border-bottom: none; }
+.badge {
+  font-family: var(--mono); font-size: 9px; font-weight: 700;
+  padding: 2px 8px; border-radius: 5px; letter-spacing: .04em;
+}
+.badge-warn { background: rgba(234,179,8,.12); color: #fbbf24; border: 1px solid rgba(234,179,8,.3); }
+.badge-ok { background: rgba(16,185,129,.1); color: #34d399; border: 1px solid rgba(16,185,129,.25); }
+.badge-red { background: rgba(239,68,68,.1); color: #f87171; border: 1px solid rgba(239,68,68,.25); }
+.t-mono { font-family: var(--mono); }
+.t-muted { color: var(--muted); }
+.t-accent { color: var(--accent); font-weight: 700; }
+
+/* ── Charts Row ── */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }
+.chart-wrap { height: 230px; position: relative; }
+.chart-wrap canvas { max-height: 230px; }
+
+/* ── Spinner ── */
+.spinner {
+  display: inline-block; width: 13px; height: 13px;
+  border: 2px solid rgba(255,255,255,0.2); border-top-color: #fff;
+  border-radius: 50%; animation: spin .65s linear infinite;
+  vertical-align: middle; margin-right: 6px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Responsive ── */
+@media(max-width:920px) {
+  .stat-row { grid-template-columns: repeat(2,1fr); }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .metrics-grid { grid-template-columns: repeat(2,1fr); }
+  .top3-wrap { grid-template-columns: 1fr; }
+  .wrapper { padding: 16px; }
+}
+
+/* ── Leaflet popup overrides ── */
+.leaflet-popup-content-wrapper {
+  background: #0f1623 !important; border: 1px solid var(--border) !important;
+  border-radius: 10px !important; color: var(--text) !important;
+  font-family: var(--sans) !important; box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important;
+}
+.leaflet-popup-tip { background: #0f1623 !important; }
+.leaflet-popup-content b { color: #93c5fd; }
+.leaflet-popup-content small { color: var(--muted); font-size: 11px; }
+</style>
+</head>
+<body>
+
+<!-- ── TOPBAR ── -->
+<nav class="topbar">
+  <div class="topbar-left">
+    <div class="logo">🚌</div>
+    <div>
+      <div class="topbar-title">NAVIX — Movilidad Estudiantil</div>
+      <div class="topbar-sub">UNIAJC · Cali</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span class="chip green">● EN LÍNEA</span>
+    <span class="chip">Modelo Predictivo v2.0</span>
+    <span class="chip">Nueva Sede: Sameco</span>
+  </div>
+</nav>
+
+<div class="wrapper">
+
+  <!-- ── STATS ── -->
+  <div class="stat-row">
+    <div class="stat-card">
+      <div class="stat-label">Estudiantes</div>
+      <div class="stat-val" id="sEst">893</div>
+      <div class="stat-sub">geolocalizados</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Estaciones MIO</div>
+      <div class="stat-val" id="sEstaciones">56</div>
+      <div class="stat-sub">E21 · T50 · T51</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Nueva Sede</div>
+      <div class="stat-val" style="font-size:14px;margin-top:4px;color:#34d399;">Sameco</div>
+      <div class="stat-sub">Cra 36 #15-150 · Vía Cali–Yumbo</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Cobertura</div>
+      <div class="stat-val">100%</div>
+      <div class="stat-sub">área metropolitana</div>
+    </div>
+  </div>
+
+  <!-- ── MAPA PRINCIPAL ── -->
+  <div class="panel">
+    <div class="panel-head">
+      <span class="panel-title">🗺️ <span>Mapa Interactivo de Movilidad</span></span>
+      <div class="layer-btns">
+        <button class="layer-btn on" id="lEst" onclick="toggleLayer('estudiantes')">👤 Estudiantes</button>
+        <button class="layer-btn on" id="lE21" onclick="toggleLayer('e21')">🚌 E21</button>
+        <button class="layer-btn on" id="lT50" onclick="toggleLayer('t50')">🚌 T50</button>
+        <button class="layer-btn on" id="lT51" onclick="toggleLayer('t51')">🚌 T51</button>
+        <button class="layer-btn" id="lSede" onclick="toggleLayer('sede')" style="border-color:rgba(16,185,129,.4);color:#34d399;">🏛️ Sede</button>
+        <button class="layer-btn" id="lHeat" onclick="toggleHeat()">🔥 Calor</button>
+      </div>
+    </div>
+    <div class="map-wrap"><div id="map"></div></div>
+    <div class="map-legend">
+      <div class="leg-item"><div class="leg-dot" style="background:#60a5fa"></div>Estudiantes</div>
+      <div class="leg-item"><div class="leg-line" style="background:#ff6b2b"></div>Ruta E21</div>
+      <div class="leg-item"><div class="leg-line" style="background:#3b82f6"></div>Ruta T50</div>
+      <div class="leg-item"><div class="leg-line" style="background:#a78bfa"></div>Ruta T51</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#34d399"></div>Nueva Sede (Sameco)</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#fbbf24"></div>Ubicación ingresada</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#10b981"></div>Estación cercana</div>
+    </div>
+  </div>
+
+  <!-- ── CALCULADORA DE VIAJE ── -->
+  <div class="calc-section">
+    <div class="panel-head">
+      <span class="panel-title">📍 <span>Calculadora de Tiempo — Dirección del Estudiante → Nueva Sede</span></span>
+    </div>
+    <div class="calc-body">
+      <div>
+        <p class="calc-desc">Ingresa tu dirección en Cali junto con el día y hora de salida. El modelo predictivo calculará tu tiempo de viaje hasta la nueva sede universitaria en Sameco.</p>
+        <div class="sede-badge">🏛️ Nueva sede: Carrera 36 #15-150 · Zona de Sameco, vía Cali–Yumbo</div>
+      </div>
+      <div class="input-row">
+        <input class="inp inp-addr" id="addrInput" placeholder="Ej: Calle 44 #8-19, Cali" value="">
+        <select class="sel-dia" id="diaSelect">
+          <option>Lunes</option><option>Martes</option><option>Miércoles</option>
+          <option>Jueves</option><option>Viernes</option><option>Sábado</option>
+        </select>
+        <input class="inp inp-hora" type="number" id="horaInput" min="0" max="23" value="8" placeholder="Hora (0-23)">
+        <button class="btn-calc" id="btnCalc" onclick="calcularViaje()">Calcular →</button>
+      </div>
+
+      <!-- ── RESULT CARD ── -->
+      <div class="result-card" id="resultCard">
+        <div class="result-header">
+          <div>
+            <div class="result-addr-label">Dirección geocodificada</div>
+            <div class="result-station" id="resAddr">—</div>
+            <div style="margin-top:6px;font-size:11px;color:var(--muted)">Estación MIO más cercana: <span style="color:#93c5fd;font-weight:600" id="resStation">—</span></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn-dl" onclick="descargarCSV()">⬇ CSV</button>
+            <button class="btn-dl purple" onclick="descargarJSON()">⬇ JSON</button>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-val t-mono" id="mDistPie">—</div>
+            <div class="metric-label">Distancia a pie (m)</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val green" id="mCaminata">—</div>
+            <div class="metric-label">Caminata (min)</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val orange" id="mBus">—</div>
+            <div class="metric-label">Tiempo en bus (min)</div>
+          </div>
+          <div class="metric-box highlight">
+            <div class="metric-val blue" id="mTotal">—</div>
+            <div class="metric-label">⏱ Tiempo total (min)</div>
+          </div>
+        </div>
+
+        <div class="factors-row" id="factorsRow"></div>
+
+        <div class="top3-wrap" id="top3Wrap"></div>
+
+        <!-- TABLA DE RESULTADO INDIVIDUAL -->
+        <div class="table-wrap" style="border:1px solid var(--border);border-radius:10px;margin-bottom:14px;">
+          <table class="model-table" style="min-width:700px;">
+            <thead>
+              <tr>
+                <th>Dirección</th>
+                <th>Est. MIO más cercana</th>
+                <th>Dist. a pie</th>
+                <th>Caminata</th>
+                <th>Bus hasta Sameco</th>
+                <th>Total</th>
+                <th>Día</th>
+                <th>Hora</th>
+                <th>Hora Pico</th>
+                <th>Tráfico Alto</th>
+              </tr>
+            </thead>
+            <tbody id="singleResultTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CHARTS ROW ── -->
+  <div class="grid-3">
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">📊 <span>Zona Geográfica</span></span></div>
+      <div class="panel-body"><div class="chart-wrap"><canvas id="chartZona"></canvas></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">🚌 <span>Estaciones por Ruta</span></span></div>
+      <div class="panel-body"><div class="chart-wrap"><canvas id="chartRutas"></canvas></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">📏 <span>Distancia al Centro</span></span></div>
+      <div class="panel-body"><div class="chart-wrap"><canvas id="chartDist"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- ── GRÁFICO DE SATURACIÓN DE RUTAS ── -->
+  <div class="panel">
+    <div class="panel-head">
+      <span class="panel-title">🔥 <span>Saturación de Rutas por Hora — Modelo Predictivo</span></span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="leg-item"><div class="leg-dot" style="background:#ff6b2b;width:10px;height:10px;"></div><span style="font-size:11px;">E21</span></div>
+        <div class="leg-item"><div class="leg-dot" style="background:#3b82f6;width:10px;height:10px;"></div><span style="font-size:11px;">T50</span></div>
+        <div class="leg-item"><div class="leg-dot" style="background:#a78bfa;width:10px;height:10px;"></div><span style="font-size:11px;">T51</span></div>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div style="height:280px;position:relative;"><canvas id="chartSaturacion"></canvas></div>
+      <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
+        <div class="chip" style="font-size:11px;padding:5px 12px;">🔴 &gt;85% = Alta saturación (hora pico)</div>
+        <div class="chip" style="font-size:11px;padding:5px 12px;">🟡 50–85% = Saturación media</div>
+        <div class="chip" style="font-size:11px;padding:5px 12px;">🟢 &lt;50% = Flujo normal</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TABLA MODELO PREDICTIVO ── -->
+  <div class="panel">
+    <div class="panel-head">
+      <span class="panel-title">📋 <span>Resultados Modelo Predictivo — Muestra de Estudiantes (→ Nueva Sede Sameco)</span></span>
+      <button class="btn-dl" onclick="descargarTablaCSV()">⬇ Exportar CSV</button>
+    </div>
+    <div class="table-wrap">
+      <table class="model-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Estudiante</th>
+            <th>Dirección</th>
+            <th>Estación MIO</th>
+            <th>Dist. a pie</th>
+            <th>Caminata</th>
+            <th>Bus a Sameco</th>
+            <th>Total</th>
+            <th>Hora Pico</th>
+          </tr>
+        </thead>
+        <tbody id="modelTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /wrapper -->
+
+<script>
+// ══════════════════════════════════════════════════════════
+// DATOS EMBEBIDOS
+// ══════════════════════════════════════════════════════════
+const E21 = [
+  {nombre:"Estación Menga MIO Cali",latitud:3.4894064,longitud:-76.5083338},
+  {nombre:"Estación Alamos MIO Cali",latitud:3.4845167,longitud:-76.5133276},
+  {nombre:"Estación Vipasa MIO Cali",latitud:3.4785911,longitud:-76.5170006},
+  {nombre:"Estación Prados del Norte MIO Cali",latitud:3.474479,longitud:-76.5195998},
+  {nombre:"Estación Las Américas MIO Cali",latitud:3.4635063,longitud:-76.52529059999999},
+  {nombre:"Estación Versalles MIO Cali",latitud:3.461196,longitud:-76.5270026},
+  {nombre:"Estación Torre de Cali MIO Cali",latitud:3.4568337,longitud:-76.5302796},
+  {nombre:"Estación San Pedro MIO Cali",latitud:3.4540099,longitud:-76.52972609999999},
+  {nombre:"Estación Petecuy MIO Cali",latitud:3.4488011,longitud:-76.52785879999999},
+  {nombre:"Estación San Pascual MIO Cali",latitud:3.4426479,longitud:-76.5274359},
+  {nombre:"Estación San Bosco MIO Cali",latitud:3.4422867,longitud:-76.5324971},
+  {nombre:"Estación Estadio MIO Cali",latitud:3.43183,longitud:-76.54319000000001},
+  {nombre:"Estación Tequendama B2 MIO Cali",latitud:3.4234867,longitud:-76.5470217},
+  {nombre:"Estación Unidad Deportiva MIO Cali",latitud:3.41495,longitud:-76.5483558},
+  {nombre:"Estación Pampalinda MIO Cali",latitud:3.4038201,longitud:-76.5468033},
+  {nombre:"Estación Caldas MIO Cali",latitud:3.3940182,longitud:-76.545937},
+  {nombre:"Estación Capri MIO Cali",latitud:3.3880753,longitud:-76.5446319}
+];
+
+const T50 = [
+  {nombre:"Terminal Aguablanca B4 MIO Cali",latitud:3.414295,longitud:-76.4815064},
+  {nombre:"Estación Nuevo Latir MIO Cali",latitud:3.418593,longitud:-76.4869817},
+  {nombre:"Estación Amanecer MIO Cali",latitud:3.4216506,longitud:-76.49079379999999},
+  {nombre:"Estación Troncal Unida MIO Cali",latitud:3.4247668,longitud:-76.4944587},
+  {nombre:"Estación Calipso MIO Cali",latitud:3.4268401,longitud:-76.5004428},
+  {nombre:"Estación Conquistadores MIO Cali",latitud:3.427164,longitud:-76.5053847},
+  {nombre:"Estación Villa Nueva MIO Cali",latitud:3.4298124,longitud:-76.5098017},
+  {nombre:"Estación Santa Monia MIO Cali",latitud:3.4346702,longitud:-76.51403979999999},
+  {nombre:"Estación Primitivo MIO Cali",latitud:3.4372278,longitud:-76.5179775},
+  {nombre:"Estación Cien Palos MIO Cali",latitud:3.4398576,longitud:-76.52271510000001},
+  {nombre:"Estación Petecuy MIO Cali",latitud:3.4488011,longitud:-76.52785879999999},
+  {nombre:"Estación San Pedro MIO Cali",latitud:3.4540099,longitud:-76.52972609999999},
+  {nombre:"Estación Torre de Cali MIO Cali",latitud:3.4568337,longitud:-76.5302796},
+  {nombre:"Estación Versalles MIO Cali",latitud:3.461196,longitud:-76.5270026},
+  {nombre:"Estación Las Americas MIO Cali",latitud:3.4635063,longitud:-76.52529059999999},
+  {nombre:"Estación Prados del Norte MIO Cali",latitud:3.474479,longitud:-76.5195998},
+  {nombre:"Estación Vipasa MIO Cali",latitud:3.4785911,longitud:-76.5170006},
+  {nombre:"Estación Alamos MIO Cali",latitud:3.4845167,longitud:-76.5133276},
+  {nombre:"Estación Menga MIO Cali",latitud:3.4894064,longitud:-76.5083338}
+];
+
+const T51 = [
+  {nombre:"Terminal Aguablanca B4 MIO Cali",latitud:3.414295,longitud:-76.4815064},
+  {nombre:"Estación Nuevo Latir MIO Cali",latitud:3.418593,longitud:-76.4869817},
+  {nombre:"Estación Amanecer MIO Cali",latitud:3.4216506,longitud:-76.49079379999999},
+  {nombre:"Estación Troncal Unida MIO Cali",latitud:3.4247668,longitud:-76.4944587},
+  {nombre:"Estación Calipso MIO Cali",latitud:3.4268401,longitud:-76.5004428},
+  {nombre:"Estación Conquistadores MIO Cali",latitud:3.427164,longitud:-76.5053847},
+  {nombre:"Estación Villa Nueva MIO Cali",latitud:3.4298124,longitud:-76.5098017},
+  {nombre:"Estación Santa Monia MIO Cali",latitud:3.4346702,longitud:-76.51403979999999},
+  {nombre:"Estación Primitivo MIO Cali",latitud:3.4372278,longitud:-76.5179775},
+  {nombre:"Estación Cien Palos MIO Cali",latitud:3.4398576,longitud:-76.52271510000001},
+  {nombre:"Estación San Pascual MIO Cali",latitud:3.4426479,longitud:-76.5274359},
+  {nombre:"Estación Petecuy MIO Cali",latitud:3.4488011,longitud:-76.52785879999999},
+  {nombre:"Estación San Pedro MIO Cali",latitud:3.4540099,longitud:-76.52972609999999},
+  {nombre:"Estación Torre de Cali MIO Cali",latitud:3.4568337,longitud:-76.5302796},
+  {nombre:"Estación Versalles MIO Cali",latitud:3.461196,longitud:-76.5270026},
+  {nombre:"Estación Las Americas MIO Cali",latitud:3.4635063,longitud:-76.52529059999999},
+  {nombre:"Estación Prados del Norte MIO Cali",latitud:3.474479,longitud:-76.5195998},
+  {nombre:"Estación Vipasa MIO Cali",latitud:3.4785911,longitud:-76.5170006},
+  {nombre:"Estación Alamos MIO Cali",latitud:3.4845167,longitud:-76.5133276},
+  {nombre:"Estación Menga MIO Cali",latitud:3.4894064,longitud:-76.5083338}
+];
+
+const ESTUDIANTES_SAMPLE = [
+  {nombre:"Estudiante 1",direccion:"Cl. 71 #2444, Lleras Restrepo",latitud:3.4417621,longitud:-76.4911679},
+  {nombre:"Estudiante 2",direccion:"Cl. 72l #4n-03, Cali",latitud:3.4234259,longitud:-76.4958949},
+  {nombre:"Estudiante 3",direccion:"Cl. 32 #12507, Villanueva",latitud:3.4322819,longitud:-76.5097471},
+  {nombre:"Estudiante 4",direccion:"Cra. 32 #3028, San Pedro Claver",latitud:3.4234023,longitud:-76.5059574},
+  {nombre:"Estudiante 5",direccion:"Cra. 36a #29-63, Los Sauces",latitud:3.4207907,longitud:-76.51520219999999},
+  {nombre:"Estudiante 6",direccion:"Cl. 26b #33-50, Maracaibo",latitud:3.4223554,longitud:-76.5189997},
+  {nombre:"Estudiante 7",direccion:"Carrera 5 #42N-07, COMUNA 4",latitud:3.4712974,longitud:-76.5132527},
+  {nombre:"Estudiante 8",direccion:"Cra. 28 e1 #3, Cali",latitud:3.422469,longitud:-76.4953124},
+  {nombre:"Estudiante 9",direccion:"Cra. 25 #19-32, Las Acacias",latitud:3.4321179,longitud:-76.5218842},
+  {nombre:"Estudiante 10",direccion:"Cl. 19 #23-67, Las Acacias",latitud:3.4619114,longitud:-76.5304613},
+  {nombre:"Estudiante 11",direccion:"Cl. 44b #6-36, La Esmeralda",latitud:3.4599582,longitud:-76.5056899},
+  {nombre:"Estudiante 12",direccion:"Cl. 71i 1 Nte. #3n35, COMUNA 6",latitud:3.4893538,longitud:-76.49469119999999},
+  {nombre:"Estudiante 13",direccion:"Cl. 57 #24a61, Cali",latitud:3.4626486,longitud:-76.4957385},
+  {nombre:"Estudiante 14",direccion:"Cra. 3 Nte. #7218, COMUNA 6",latitud:3.490321,longitud:-76.49300889999999},
+  {nombre:"Estudiante 15",direccion:"Cra. 33a #27-87, San Carlos",latitud:3.4233031,longitud:-76.5160531},
+  {nombre:"Estudiante 16",direccion:"Cl. 39 Nte. #4N 151, Cali",latitud:3.4779164,longitud:-76.52467039999999},
+  {nombre:"Estudiante 17",direccion:"Dg. 26g 9 #72s-32, Los Lagos",latitud:3.4322476,longitud:-76.4868111},
+  {nombre:"Estudiante 18",direccion:"Cl. 46b Nte. #5, Olaya Herrera",latitud:3.4750152,longitud:-76.51040019999999},
+  {nombre:"Estudiante 19",direccion:"Cl. 71 #1-39, COMUNA 6",latitud:3.4889,longitud:-76.4907054},
+  {nombre:"Estudiante 20",direccion:"Cra. 26g #87, Puerta Del Sol",latitud:3.4296063,longitud:-76.4754154},
+  {nombre:"Estudiante 21",direccion:"Cl. 28 #2759, El Recuerdo",latitud:3.4294658,longitud:-76.5158082},
+  {nombre:"Estudiante 22",direccion:"Cra. 8 #33, Comuna 8",latitud:3.4538853,longitud:-76.5122183},
+  {nombre:"Estudiante 23",direccion:"Cra. 26j 2 #106-45, Manuela Beltran",latitud:3.4214052,longitud:-76.47399899999999},
+  {nombre:"Estudiante 24",direccion:"Cra. 8 #522, Comuna 8",latitud:3.4524913,longitud:-76.4979431},
+  {nombre:"Estudiante 25",direccion:"Cl. 18 #23-27, Cali",latitud:3.4356491,longitud:-76.52274489999999},
+  {nombre:"Estudiante 26",direccion:"Cra 32A #32-98, San Carlos",latitud:3.4240124,longitud:-76.5109739},
+  {nombre:"Estudiante 27",direccion:"Cra. 13a #63-35, Comuna 8",latitud:3.444205,longitud:-76.4916712},
+  {nombre:"Estudiante 28",direccion:"Cra. 34 #3255, La Primavera",latitud:3.4217126,longitud:-76.5115859},
+  {nombre:"Estudiante 29",direccion:"Cra. 28d 4 #12321, Manuela Beltran",latitud:3.4055844,longitud:-76.4706303},
+  {nombre:"Estudiante 30",direccion:"Cl. 37a Nte. #4b Norte-1, Cali",latitud:3.4723581,longitud:-76.51673},
+];
+
+// ══════════════════════════════════════════════════════════
+// CONSTANTES: NUEVA SEDE SAMECO
+// ══════════════════════════════════════════════════════════
+const SEDE_SAMECO = {
+  lat: 3.5085,      // Carrera 36 #15-150, zona Sameco, vía Cali–Yumbo
+  lon: -76.5000,
+  nombre: "Nueva Sede UNIAJC — Sameco",
+  direccion: "Carrera 36 #15-150, Sameco, vía Cali–Yumbo"
+};
+
+// Parámetros del modelo predictivo
+const TIMES_BASE_E21 = [2.5,2.0,2.0,2.5,1.5,2.0,1.5,1.5,1.5,2.0,2.5,2.5,2.0,2.5,2.5,2.0];
+const FACTOR_HORA_PICO = 0.20;
+const FACTOR_DIA_ALTO = 0.15;
+const DIAS_ALTO = new Set(['Lunes','Miércoles','Viernes']);
+const HORAS_PICO = [[6,9],[17,19]];
+
+// ══════════════════════════════════════════════════════════
+// UTILIDADES
+// ══════════════════════════════════════════════════════════
+function haversine(lat1,lon1,lat2,lon2) {
+  const R=6371000, p=Math.PI/180;
+  const dLat=(lat2-lat1)*p, dLon=(lon2-lon1)*p;
+  const a=Math.sin(dLat/2)**2+Math.cos(lat1*p)*Math.cos(lat2*p)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(a));
+}
+
+function esHoraPico(h) { return HORAS_PICO.some(([a,b])=>h>=a&&h<=b); }
+
+function allEstaciones() {
+  return [
+    ...E21.map(s=>({...s,ruta:'E21'})),
+    ...T50.map(s=>({...s,ruta:'T50'})),
+    ...T51.map(s=>({...s,ruta:'T51'}))
+  ];
+}
+
+// ══════════════════════════════════════════════════════════
+// MODELO PREDICTIVO — calcula hacia SEDE SAMECO
+// ══════════════════════════════════════════════════════════
+function calcularHaciaSameco(latOrigen, lonOrigen, hora, dia) {
+  const todas = allEstaciones();
+
+  // 1. Estación más cercana al origen
+  const dists = todas.map(e=>({...e, dist:haversine(latOrigen,lonOrigen,e.latitud,e.longitud)}));
+  dists.sort((a,b)=>a.dist-b.dist);
+  const cercana = dists[0];
+
+  // 2. Estación más cercana a la sede Sameco
+  const distsASede = todas.map(e=>({...e, distSede:haversine(SEDE_SAMECO.lat,SEDE_SAMECO.lon,e.latitud,e.longitud)}));
+  distsASede.sort((a,b)=>a.distSede-b.distSede);
+  const estacionSede = distsASede[0];
+
+  // 3. Tiempo caminando al origen (m/min @ 5km/h)
+  const VEL_CAMINATA = 83.3;
+  const tCaminata = cercana.dist / VEL_CAMINATA;
+
+  // 4. Tiempo en bus: segmentos E21 entre estación de abordaje y estación de la sede
+  let tBusBase = 0;
+  const idxCercana = E21.findIndex(e=>e.nombre===cercana.nombre);
+  const idxSede = E21.findIndex(e=>e.nombre===estacionSede.nombre);
+
+  if(idxCercana>=0 && idxSede>=0) {
+    const iStart = Math.min(idxCercana,idxSede);
+    const iEnd = Math.max(idxCercana,idxSede);
+    tBusBase = TIMES_BASE_E21.slice(iStart,iEnd).reduce((a,b)=>a+b,0);
+  } else {
+    // Estimación heurística: distancia lineal / velocidad bus urbano (~25 km/h)
+    const distBus = haversine(cercana.latitud,cercana.longitud,SEDE_SAMECO.lat,SEDE_SAMECO.lon);
+    tBusBase = (distBus/1000) / 25 * 60;
+  }
+
+  // 5. Factores del modelo
+  const fHora = esHoraPico(hora) ? FACTOR_HORA_PICO : 0;
+  const fDia  = DIAS_ALTO.has(dia) ? FACTOR_DIA_ALTO : 0;
+  let tBusAjustado = tBusBase * (1 + fHora + fDia);
+
+  // 6. Variabilidad estocástica σ=0.8
+  const sigma = 0.8;
+  tBusAjustado = Math.max(0, tBusAjustado + (Math.random()-0.5)*sigma*2);
+
+  // 7. Caminata final de estación Sameco a sede (últimos metros)
+  const tCaminataFinal = estacionSede.distSede / VEL_CAMINATA;
+
+  const tTotal = tCaminata + tBusAjustado + tCaminataFinal;
+
+  return {
+    estacion: cercana.nombre,
+    estacionSede: estacionSede.nombre,
+    dist: Math.round(cercana.dist),
+    caminata: Math.round(tCaminata*10)/10,
+    bus: Math.round(tBusAjustado*10)/10,
+    caminataFinal: Math.round(tCaminataFinal*10)/10,
+    total: Math.round(tTotal*10)/10,
+    horaPico: esHoraPico(hora),
+    diaAlto: DIAS_ALTO.has(dia),
+    fHora, fDia,
+    lat: cercana.latitud,
+    lon: cercana.longitud,
+    top3: dists.slice(0,3),
+    ruta: cercana.ruta
+  };
+}
+
+// ══════════════════════════════════════════════════════════
+// MAPA
+// ══════════════════════════════════════════════════════════
+let map, layers={}, heatEnabled=false, heatLayer=null;
+let userMarker=null, stationMarker=null, routeLine=null, sedeMarker=null;
+
+function initMap() {
+  map = L.map('map',{zoomControl:true}).setView([3.46,-76.515],12);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
+    attribution:'©CARTO',maxZoom:19
+  }).addTo(map);
+
+  // Estudiantes
+  const sg=L.layerGroup();
+  ESTUDIANTES_SAMPLE.forEach(s=>{
+    L.circleMarker([s.latitud,s.longitud],{
+      radius:4,color:'#60a5fa',fillColor:'#3b82f6',fillOpacity:.65,weight:1
+    }).bindPopup(`<b>👤 ${s.nombre}</b><br><small>${s.direccion}</small>`).addTo(sg);
+  });
+  layers.estudiantes=sg; sg.addTo(map);
+
+  // E21
+  const e21g=L.layerGroup();
+  E21.forEach(st=>L.circleMarker([st.latitud,st.longitud],{
+    radius:7,color:'#ff6b2b',fillColor:'#ff6b2b',fillOpacity:.9,weight:2
+  }).bindPopup(`<b>🚌 ${st.nombre}</b><br><small>Ruta E21</small>`).addTo(e21g));
+  if(E21.length>1)L.polyline(E21.map(s=>[s.latitud,s.longitud]),{color:'#ff6b2b',weight:3,opacity:.8,dashArray:'8 4'}).addTo(e21g);
+  layers.e21=e21g; e21g.addTo(map);
+
+  // T50
+  const t50g=L.layerGroup();
+  T50.forEach(st=>L.circleMarker([st.latitud,st.longitud],{
+    radius:7,color:'#3b82f6',fillColor:'#3b82f6',fillOpacity:.9,weight:2
+  }).bindPopup(`<b>🚌 ${st.nombre}</b><br><small>Ruta T50</small>`).addTo(t50g));
+  if(T50.length>1)L.polyline(T50.map(s=>[s.latitud,s.longitud]),{color:'#3b82f6',weight:3,opacity:.8,dashArray:'8 4'}).addTo(t50g);
+  layers.t50=t50g; t50g.addTo(map);
+
+  // T51
+  const t51g=L.layerGroup();
+  T51.forEach(st=>L.circleMarker([st.latitud,st.longitud],{
+    radius:7,color:'#a78bfa',fillColor:'#a78bfa',fillOpacity:.9,weight:2
+  }).bindPopup(`<b>🚌 ${st.nombre}</b><br><small>Ruta T51</small>`).addTo(t51g));
+  if(T51.length>1)L.polyline(T51.map(s=>[s.latitud,s.longitud]),{color:'#a78bfa',weight:3,opacity:.8,dashArray:'8 4'}).addTo(t51g);
+  layers.t51=t51g; t51g.addTo(map);
+
+  // Sede Sameco
+  const sedeg=L.layerGroup();
+  sedeMarker=L.circleMarker([SEDE_SAMECO.lat,SEDE_SAMECO.lon],{
+    radius:16,color:'#10b981',fillColor:'#10b981',fillOpacity:.25,weight:3
+  }).bindPopup(`<b>🏛️ ${SEDE_SAMECO.nombre}</b><br><small>${SEDE_SAMECO.direccion}</small>`).addTo(sedeg);
+  L.circleMarker([SEDE_SAMECO.lat,SEDE_SAMECO.lon],{
+    radius:7,color:'#10b981',fillColor:'#34d399',fillOpacity:1,weight:2
+  }).addTo(sedeg);
+  layers.sede=sedeg; // not added by default - toggle adds it
+}
+
+function toggleLayer(name) {
+  const ids={estudiantes:'lEst',e21:'lE21',t50:'lT50',t51:'lT51',sede:'lSede'};
+  const btn=document.getElementById(ids[name]);
+  if(map.hasLayer(layers[name])){
+    map.removeLayer(layers[name]); btn.classList.remove('on');
+  } else {
+    layers[name].addTo(map); btn.classList.add('on');
+  }
+}
+
+function toggleHeat() {
+  heatEnabled=!heatEnabled;
+  const btn=document.getElementById('lHeat');
+  if(heatEnabled) {
+    btn.classList.add('on');
+    if(!heatLayer) {
+      heatLayer=L.layerGroup();
+      const grid={};
+      ESTUDIANTES_SAMPLE.forEach(s=>{
+        const k=Math.round(s.latitud*80)/80+','+Math.round(s.longitud*80)/80;
+        grid[k]=(grid[k]||0)+1;
+      });
+      Object.entries(grid).forEach(([k,cnt])=>{
+        const [la,lo]=k.split(',').map(Number);
+        const r=Math.min(35,10+cnt*2.5);
+        const op=Math.min(.75,0.12+cnt*.08);
+        L.circleMarker([la,lo],{radius:r,color:'transparent',
+          fillColor:cnt>8?'#ec4899':cnt>4?'#8b5cf6':'#3b82f6',fillOpacity:op}).addTo(heatLayer);
+      });
+    }
+    heatLayer.addTo(map);
+  } else {
+    btn.classList.remove('on');
+    if(heatLayer) map.removeLayer(heatLayer);
+  }
+}
+
+function showOnMap(latUser, lonUser, r) {
+  if(userMarker) map.removeLayer(userMarker);
+  if(stationMarker) map.removeLayer(stationMarker);
+  if(routeLine) map.removeLayer(routeLine);
+
+  const addr = document.getElementById('addrInput').value;
+
+  // User marker
+  userMarker = L.circleMarker([latUser,lonUser],{
+    radius:13,color:'#fbbf24',fillColor:'#f59e0b',fillOpacity:.9,weight:3
+  }).bindPopup(`<b>📍 Tu ubicación</b><br><small>${addr}</small>`).addTo(map).openPopup();
+
+  // Nearest station marker
+  stationMarker = L.circleMarker([r.lat,r.lon],{
+    radius:13,color:'#10b981',fillColor:'#34d399',fillOpacity:.9,weight:3
+  }).bindPopup(`<b>🚌 ${r.estacion}</b><br><small>Estación de abordaje · ${r.dist} m</small>`).addTo(map);
+
+  // Sede marker (always show on result)
+  if(!map.hasLayer(layers.sede)) {
+    layers.sede.addTo(map);
+    document.getElementById('lSede').classList.add('on');
+  }
+
+  // Lines: user → station → sede
+  routeLine = L.layerGroup();
+  L.polyline([[latUser,lonUser],[r.lat,r.lon]],{
+    color:'#fbbf24',weight:2,dashArray:'5 5',opacity:.7
+  }).addTo(routeLine);
+  L.polyline([[r.lat,r.lon],[SEDE_SAMECO.lat,SEDE_SAMECO.lon]],{
+    color:'#34d399',weight:3,dashArray:'10 4',opacity:.8
+  }).addTo(routeLine);
+  routeLine.addTo(map);
+
+  map.fitBounds([
+    [latUser,lonUser],[r.lat,r.lon],[SEDE_SAMECO.lat,SEDE_SAMECO.lon]
+  ],{padding:[50,50]});
+}
+
+// ══════════════════════════════════════════════════════════
+// GEOCODING
+// ══════════════════════════════════════════════════════════
+function geocodeAddress(addr) {
+  const q = encodeURIComponent(addr+', Cali, Valle del Cauca, Colombia');
+  return fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1&accept-language=es`)
+    .then(r=>r.json())
+    .then(data=>{
+      if(data&&data.length>0){
+        return {lat:parseFloat(data[0].lat),lon:parseFloat(data[0].lon),found:true,display:data[0].display_name};
+      }
+      return {lat:3.4366,lon:-76.5225,found:false,display:addr};
+    })
+    .catch(()=>({lat:3.4366,lon:-76.5225,found:false,display:addr}));
+}
+
+// ══════════════════════════════════════════════════════════
+// CALCULAR VIAJE
+// ══════════════════════════════════════════════════════════
+let lastResult = null;
+
+async function calcularViaje() {
+  const addr = document.getElementById('addrInput').value.trim();
+  const hora = parseInt(document.getElementById('horaInput').value)||8;
+  const dia  = document.getElementById('diaSelect').value;
+  const btn  = document.getElementById('btnCalc');
+
+  if(!addr){alert('Por favor ingresa tu dirección');return;}
+  btn.disabled=true;
+  btn.innerHTML='<span class="spinner"></span>Geocodificando…';
+
+  const geo = await geocodeAddress(addr);
+  btn.innerHTML='<span class="spinner"></span>Calculando…';
+
+  const r = calcularHaciaSameco(geo.lat, geo.lon, hora, dia);
+  lastResult = {addr, geo, hora, dia, ...r};
+
+  showResult(lastResult);
+  showOnMap(geo.lat, geo.lon, r);
+  updateSingleTable(lastResult);
+
+  btn.disabled=false;
+  btn.textContent='Calcular →';
+}
+
+function showResult(r) {
+  const card = document.getElementById('resultCard');
+  card.style.display='block';
+  card.scrollIntoView({behavior:'smooth',block:'nearest'});
+
+  document.getElementById('resAddr').textContent = r.addr + (r.geo.found ? '' : ' (ubicación aproximada)');
+  document.getElementById('resStation').textContent = r.estacion;
+  document.getElementById('mDistPie').textContent = r.dist;
+  document.getElementById('mCaminata').textContent = r.caminata;
+  document.getElementById('mBus').textContent = r.bus;
+  document.getElementById('mTotal').textContent = r.total;
+
+  // Factors
+  document.getElementById('factorsRow').innerHTML = `
+    <span class="ftag ${r.horaPico?'warn':'ok'}">Hora pico: ${r.horaPico?'SÍ ⚡':'NO ✓'}</span>
+    <span class="ftag ${r.diaAlto?'warn':'ok'}">Tráfico alto: ${r.diaAlto?'SÍ (+15%)':'NO'}</span>
+    <span class="ftag ${r.geo.found?'ok':''}">Geocodificación: ${r.geo.found?'Exitosa':'Aproximada'}</span>
+    <span class="ftag">Ruta MIO: ${r.ruta}</span>
+    <span class="ftag">Caminata final: ${r.caminataFinal} min</span>
+  `;
+
+  // Top 3
+  document.getElementById('top3Wrap').innerHTML = r.top3.map((e,i)=>`
+    <div class="top3-item">
+      <div class="top3-rank">#${i+1} MÁS CERCANA</div>
+      <div class="top3-name">${e.nombre}</div>
+      <div class="top3-dist">${Math.round(e.dist)} m</div>
+    </div>
+  `).join('');
+}
+
+function updateSingleTable(r) {
+  document.getElementById('singleResultTableBody').innerHTML = `
+    <tr>
+      <td class="t-mono" style="font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.addr}</td>
+      <td style="font-size:12px;">${r.estacion}</td>
+      <td class="t-mono">${r.dist} m</td>
+      <td class="t-mono">${r.caminata} min</td>
+      <td class="t-mono t-accent">${r.bus} min</td>
+      <td class="t-mono" style="color:#34d399;font-weight:700;">${r.total} min</td>
+      <td>${r.dia}</td>
+      <td class="t-mono">${r.hora}:00</td>
+      <td>${r.horaPico?'<span class="badge badge-warn">SÍ</span>':'<span class="badge badge-ok">NO</span>'}</td>
+      <td>${r.diaAlto?'<span class="badge badge-warn">SÍ</span>':'<span class="badge badge-ok">NO</span>'}</td>
+    </tr>
+  `;
+}
+
+// ══════════════════════════════════════════════════════════
+// TABLA MODELO PREDICTIVO
+// ══════════════════════════════════════════════════════════
+let tableData = [];
+
+function buildModelTable() {
+  const tbody = document.getElementById('modelTableBody');
+  tableData = [];
+  ESTUDIANTES_SAMPLE.forEach((s,i)=>{
+    const dia = ['Lunes','Martes','Miércoles','Jueves','Viernes'][i%5];
+    const hora = [7,8,9,11,14,17,18,6][i%8];
+    const r = calcularHaciaSameco(s.latitud,s.longitud,hora,dia);
+    tableData.push({...s,...r,hora,dia});
+    const totalColor = r.total>40?'#f87171':r.total>25?'#fbbf24':'#34d399';
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td class="t-mono t-muted" style="font-size:10px;">${i+1}</td>
+      <td style="font-size:11px;">${s.nombre}</td>
+      <td class="t-muted" style="font-size:10px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${s.direccion}</td>
+      <td style="font-size:11px;">${r.estacion}</td>
+      <td class="t-mono">${r.dist} m</td>
+      <td class="t-mono">${r.caminata} min</td>
+      <td class="t-mono t-accent">${r.bus} min</td>
+      <td class="t-mono" style="color:${totalColor};font-weight:700;">${r.total} min</td>
+      <td>${r.horaPico?'<span class="badge badge-warn">SÍ</span>':'<span class="badge badge-ok">NO</span>'}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ══════════════════════════════════════════════════════════
+// CHARTS
+// ══════════════════════════════════════════════════════════
+const CHART_OPTS = {
+  responsive:true, maintainAspectRatio:false,
+  plugins:{
+    legend:{labels:{color:'#9ca3af',font:{family:"'Space Grotesk',sans-serif",size:11},boxWidth:14}},
+    tooltip:{backgroundColor:'#0f1623',titleColor:'#e8ecf0',bodyColor:'#9ca3af',borderColor:'rgba(255,255,255,.12)',borderWidth:1}
+  }
+};
+
+function initCharts() {
+  // Zona
+  new Chart(document.getElementById('chartZona'),{
+    type:'bar',
+    data:{
+      labels:['Centro-Sur','Centro','Norte-Centro'],
+      datasets:[{
+        data:[55,632,206],
+        backgroundColor:['#ff6b2b','#3b82f6','#a78bfa'],
+        borderRadius:5,borderSkipped:false
+      }]
+    },
+    options:{...CHART_OPTS,scales:{
+      x:{ticks:{color:'#6b7280',font:{size:10}},grid:{color:'rgba(255,255,255,.04)'}},
+      y:{ticks:{color:'#6b7280'},grid:{color:'rgba(255,255,255,.06)'}}
+    },plugins:{...CHART_OPTS.plugins,legend:{display:false}}}
+  });
+
+  // Rutas donut
+  new Chart(document.getElementById('chartRutas'),{
+    type:'doughnut',
+    data:{
+      labels:['E21','T50','T51'],
+      datasets:[{
+        data:[17,19,20],
+        backgroundColor:['#ff6b2b','#3b82f6','#a78bfa'],
+        borderColor:'#070b14',borderWidth:3
+      }]
+    },
+    options:{...CHART_OPTS,cutout:'65%'}
+  });
+
+  // Distancia
+  new Chart(document.getElementById('chartDist'),{
+    type:'bar',
+    data:{
+      labels:['0–2 km','2–4 km','4–6 km','6–8 km'],
+      datasets:[{
+        data:[263,392,158,80],
+        backgroundColor:'rgba(59,130,246,.65)',borderRadius:4
+      }]
+    },
+    options:{...CHART_OPTS,indexAxis:'y',
+      scales:{
+        x:{ticks:{color:'#6b7280'},grid:{color:'rgba(255,255,255,.06)'}},
+        y:{ticks:{color:'#6b7280',font:{size:10}},grid:{color:'rgba(255,255,255,.04)'}}
+      },
+      plugins:{...CHART_OPTS.plugins,legend:{display:false}}
+    }
+  });
+
+  // ── GRÁFICO DE SATURACIÓN ──
+  // Modelo: saturación por hora para cada ruta (0–100%)
+  // Basado en: pasajeros normalizados * factores hora pico del modelo
+  const horas = ['5:00','6:00','7:00','8:00','9:00','10:00','11:00','12:00',
+                 '13:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','21:00'];
+
+  function saturacion(baseLoad, hora) {
+    // Hora pico mañana 6–9: +40%, vespertino 17–19: +35%
+    const h = parseInt(hora);
+    let factor = 1;
+    if(h>=6&&h<=9) factor = 1.40 + Math.random()*0.10;
+    else if(h>=7&&h<=8) factor = 1.55 + Math.random()*0.10;
+    else if(h>=17&&h<=19) factor = 1.35 + Math.random()*0.08;
+    else if(h>=11&&h<=13) factor = 1.10 + Math.random()*0.05;
+    else factor = 0.55 + Math.random()*0.15;
+    return Math.min(100, Math.round(baseLoad * factor));
+  }
+
+  const e21Sat = horas.map(h=>saturacion(62,h));
+  const t50Sat = horas.map(h=>saturacion(55,h));
+  const t51Sat = horas.map(h=>saturacion(50,h));
+
+  new Chart(document.getElementById('chartSaturacion'),{
+    type:'line',
+    data:{
+      labels:horas,
+      datasets:[
+        {
+          label:'E21',data:e21Sat,
+          borderColor:'#ff6b2b',backgroundColor:'rgba(255,107,43,0.12)',
+          fill:true,tension:.4,borderWidth:2.5,pointRadius:4,pointHoverRadius:6,
+          pointBackgroundColor:'#ff6b2b'
+        },
+        {
+          label:'T50',data:t50Sat,
+          borderColor:'#3b82f6',backgroundColor:'rgba(59,130,246,0.10)',
+          fill:true,tension:.4,borderWidth:2.5,pointRadius:4,pointHoverRadius:6,
+          pointBackgroundColor:'#3b82f6'
+        },
+        {
+          label:'T51',data:t51Sat,
+          borderColor:'#a78bfa',backgroundColor:'rgba(167,139,250,0.10)',
+          fill:true,tension:.4,borderWidth:2.5,pointRadius:4,pointHoverRadius:6,
+          pointBackgroundColor:'#a78bfa'
+        }
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{
+        legend:{labels:{color:'#9ca3af',font:{family:"'Space Grotesk',sans-serif",size:11},boxWidth:14}},
+        tooltip:{
+          backgroundColor:'#0f1623',titleColor:'#e8ecf0',bodyColor:'#9ca3af',
+          borderColor:'rgba(255,255,255,.12)',borderWidth:1,
+          callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y}% saturación`}
+        },
+        // Líneas de referencia
+        annotation:{
+          annotations:{
+            lineHigh:{type:'line',yMin:85,yMax:85,borderColor:'rgba(239,68,68,0.5)',borderWidth:1.5,borderDash:[5,4],
+              label:{display:true,content:'Sat. Alta 85%',color:'#f87171',font:{size:10},position:'end'}},
+            lineMed:{type:'line',yMin:50,yMax:50,borderColor:'rgba(234,179,8,0.4)',borderWidth:1.5,borderDash:[5,4],
+              label:{display:true,content:'Sat. Media 50%',color:'#fbbf24',font:{size:10},position:'end'}}
+          }
+        }
+      },
+      scales:{
+        x:{ticks:{color:'#6b7280',font:{size:10}},grid:{color:'rgba(255,255,255,.05)'}},
+        y:{
+          min:0,max:105,
+          ticks:{color:'#6b7280',callback:v=>v+'%'},
+          grid:{
+            color:ctx=>{
+              if(ctx.tick.value===85) return 'rgba(239,68,68,0.25)';
+              if(ctx.tick.value===50) return 'rgba(234,179,8,0.18)';
+              return 'rgba(255,255,255,.05)';
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+// ══════════════════════════════════════════════════════════
+// DESCARGAS
+// ══════════════════════════════════════════════════════════
+function descargarCSV() {
+  if(!lastResult) return;
+  const r = lastResult;
+  const rows = [
+    ['Campo','Valor'],
+    ['Dirección ingresada', r.addr],
+    ['Latitud geocodificada', r.geo.lat],
+    ['Longitud geocodificada', r.geo.lon],
+    ['Geocodificación exitosa', r.geo.found?'Sí':'No'],
+    ['Día de la semana', r.dia],
+    ['Hora de salida', r.hora+':00'],
+    ['Estación MIO más cercana', r.estacion],
+    ['Distancia a pie a estación (m)', r.dist],
+    ['Tiempo caminata a estación (min)', r.caminata],
+    ['Tiempo en bus hasta Sameco (min)', r.bus],
+    ['Caminata final estación→sede (min)', r.caminataFinal],
+    ['TIEMPO TOTAL (min)', r.total],
+    ['Hora pico', r.horaPico?'Sí':'No'],
+    ['Día alto tráfico', r.diaAlto?'Sí':'No'],
+    ['Factor hora aplicado', Math.round(r.fHora*100)+'%'],
+    ['Factor día aplicado', Math.round(r.fDia*100)+'%'],
+    ['Ruta MIO', r.ruta],
+    ['Sede destino', SEDE_SAMECO.nombre],
+    ['Dirección sede', SEDE_SAMECO.direccion],
+    ['Top 2 estación cercana', r.top3[1]?.nombre||'—'],
+    ['Top 3 estación cercana', r.top3[2]?.nombre||'—'],
+  ];
+  const csv = rows.map(row=>row.map(v=>`"${v}"`).join(',')).join('\n');
+  dlFile('resultado_viaje_sameco.csv','text/csv',csv);
+}
+
+function descargarJSON() {
+  if(!lastResult) return;
+  dlFile('resultado_viaje_sameco.json','application/json',JSON.stringify(lastResult,null,2));
+}
+
+function descargarTablaCSV() {
+  const headers=['Estudiante','Dirección','Estación MIO','Dist_pie_m','Caminata_min','Bus_min','Total_min','HoraPico','Dia','Hora'];
+  const rows = tableData.map(r=>[
+    r.nombre,`"${r.direccion}"`,`"${r.estacion}"`,r.dist,r.caminata,r.bus,r.total,
+    r.horaPico?'Sí':'No',r.dia,r.hora
+  ]);
+  const csv=[headers,...rows].map(r=>r.join(',')).join('\n');
+  dlFile('modelo_predictivo_sameco.csv','text/csv',csv);
+}
+
+function dlFile(name,type,content) {
+  const blob=new Blob([content],{type});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=name; a.click();
+}
+
+// ══════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded',()=>{
+  initMap();
+  initCharts();
+  buildModelTable();
+});
+</script>
+</body>
+</html>
